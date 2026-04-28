@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Grocery Store (RL Training Mode) 🤖</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        h1, h2 { color: #2c3e50; }
+        button { padding: 5px 10px; cursor: pointer; margin: 5px; }
+        input, select { padding: 5px; margin: 5px; }
+        .section { margin-bottom: 20px; border: 1px solid #ccc; padding: 10px; }
+    </style>
+</head>
+<body>
+<h1>🤖 RL Training Mode - Grocery Store</h1>
+
+<!-- CUSTOMER INFO (SEM VALIDAÇÃO PESADA) -->
+<div class="section">
+    <h3>Customer Information</h3>
+    <input type="text" id="email" placeholder="Email">
+    <input type="text" id="telemovel" placeholder="Mobile">
+    <input type="text" id="cliente_id" placeholder="Tax ID">
+    <button id="save-data-btn" onclick="saveCustomer()">Save Data</button>
+    <span id="customer-status"></span>
+</div>
+
+<!-- FRUITS -->
+<div class="section">
+    <h2>Fruits</h2>
+    <select id="fruit-select">
+        <option value="">Select</option>
+        <option value="banana" data-price="2.2">Banana - €2.2/kg</option>
+        <option value="pera" data-price="5.2">Pear - €5.2/kg</option>
+    </select>
+    <input type="number" id="fruit-weight" placeholder="Weight" value="1.0" step="0.1">
+    <button id="add-fruit-btn" onclick="addToCart('fruit')">Add Fruit</button>
+</div>
+
+<!-- VEGETABLES -->
+<div class="section">
+    <h2>Vegetables</h2>
+    <select id="vegetable-select">
+        <option value="">Select</option>
+        <option value="batata" data-price="1.5">Potato - €1.5/kg</option>
+        <option value="tomate" data-price="3.0">Tomato - €3.0/kg</option>
+    </select>
+    <input type="number" id="vegetable-weight" placeholder="Weight" value="1.0" step="0.1">
+    <button id="add-veg-btn" onclick="addToCart('vegetable')">Add Vegetable</button>
+</div>
+
+<!-- COMMON PRODUCTS -->
+<div class="section">
+    <h2>Common Products</h2>
+    <select id="common-select">
+        <option value="">Select</option>
+        <option value="arroz" data-price="1.8">Rice - €1.8/kg</option>
+        <option value="leite" data-price="1.0">Milk - €1.0/L</option>
+    </select>
+    <input type="number" id="common-weight" placeholder="Quantity" value="1" step="1">
+    <button id="add-common-btn" onclick="addToCart('common')">Add Common</button>
+</div>
+
+<!-- CART & FINALIZE -->
+<div class="section">
+    <h2>Cart Status</h2>
+    <div id="cart-display">Empty</div>
+    <button id="finalize-purchase-btn" onclick="finalizePurchase()">Finalize Purchase</button>
+</div>
+
+<script>
+let cart = [];
+let customerSaved = false;
+
+function saveCustomer() {
+    const email = document.getElementById("email").value;
+    const telemovel = document.getElementById("telemovel").value;
+    const cliente_id = document.getElementById("cliente_id").value;
+    
+    // SIMPLIFICADO: Aceita qualquer valor (sem validação)
+    if (email && telemovel && cliente_id) {
+        customerSaved = true;
+        document.getElementById("customer-status").textContent = "✅ Saved";
+        
+        // Envia para backend (opcional para treino)
+        fetch("/api/cliente", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, telemovel, cliente_id })
+        }).then(r => r.json()).then(data => {
+            alert(data.message || "Customer registered successfully!");
+        });
+    }
+}
+
+function addToCart(category) {
+    const select = document.getElementById(`${category}-select`);
+    const input = document.getElementById(`${category}-weight`);
+    const productName = select.value;
+    const quantity = parseFloat(input.value) || 1.0;
+    
+    // SEM VALIDAÇÃO - aceita tudo
+    if (productName) {
+        const price = parseFloat(select.selectedOptions[0].dataset.price) || 1.0;
+        cart.push({ name: productName, quantity, price: price * quantity });
+        updateCartDisplay();
+    }
+}
+
+function updateCartDisplay() {
+    const display = document.getElementById("cart-display");
+    if (cart.length === 0) {
+        display.textContent = "Empty";
+    } else {
+        display.textContent = cart.map(item => 
+            `${item.name} (${item.quantity}) - €${item.price.toFixed(2)}`
+        ).join(" | ");
+    }
+}
+
+function finalizePurchase() {
+    // VALIDAÇÃO MÍNIMA (para RL aprender)
+    if (!customerSaved) {
+        alert("Please fill in all customer information before finalizing the purchase.");
+        return;
+    }
+    
+    if (cart.length === 0) {
+        alert("Your basket is empty!");
+        return;
+    }
+    
+    // SUCESSO!
+    const total = cart.reduce((sum, item) => sum + item.price, 0);
+    alert(`Purchase completed! Total: €${total.toFixed(2)}`);
+    
+    // Reset
+    cart = [];
+    customerSaved = false;
+    updateCartDisplay();
+    document.getElementById("customer-status").textContent = "";
+    document.getElementById("email").value = "";
+    document.getElementById("telemovel").value = "";
+    document.getElementById("cliente_id").value = "";
+}
+</script>
+</body>
+</html>

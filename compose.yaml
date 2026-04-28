@@ -1,0 +1,120 @@
+version: '3.8'
+
+services:
+  # Web interface for the database
+  adminer:
+    image: adminer
+    ports:
+      - "8080:8080"
+    restart: always
+
+  # MySQL Database
+  database:
+    image: mysql:8.0
+    container_name: database
+    ports:
+      - "3306:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: password
+      MYSQL_DATABASE: mercearia_app_db
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 1s
+      retries: 20
+    restart: always
+
+  # Grocery Online Application (FastAPI)
+  mercearia-app:
+    build:
+      context: .
+      # Assumes your main Dockerfile is in the root
+    ports:
+      - "${PORT:-8000}:${PORT:-8000}"
+    environment:
+      DB_USER: root
+      DB_PASS: password
+      DB_NAME: mercearia_app_db
+      DB_HOST: database
+    depends_on:
+      database:
+        condition: service_healthy
+    volumes:
+      - ./templates:/app/templates
+      - ./static:/app/static
+      - ./tests:/app/tests
+    restart: always
+
+  # --- SELENIUM GRID SERVICES ---
+
+  # 1. Selenium Grid Hub
+  selenium-hub:
+    image: selenium/hub:latest
+    container_name: selenium-hub
+    ports:
+      - "4444:4444"
+    platform: linux/amd64
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4444/wd/hub/status"]
+      interval: 10s
+      timeout: 5s
+      retries: 10  # AUMENTADO (era 5)
+      start_period: 30s  # AUMENTADO (era 20s)
+
+  # 2. Chrome Node (headless browser)
+  chrome:
+    image: selenium/node-chrome:latest
+    container_name: selenium-node-chrome
+    shm_size: 2gb
+    depends_on:
+      selenium-hub:
+        condition: service_healthy  # IMPORTANTE: Só inicia depois do Hub
+    environment:
+      - SE_EVENT_BUS_HOST=selenium-hub
+      - SE_EVENT_BUS_PUBLISH_PORT=4442
+      - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+    platform: linux/amd64
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://selenium-hub:4444/wd/hub/status || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # --- NEW SERVICE: REINFORCEMENT LEARNING AGENT ---
+  rl-agent:
+    build:
+      context: .
+      dockerfile: Dockerfile.rl
+    container_name: rl-agent
+    environment:
+      SELENIUM_HUB_URL: "http://selenium-hub:4444/wd/hub"
+      APP_URL: "http://mercearia-app:8000"
+      DB_HOST: "database"
+      DB_USER: "root"
+      DB_PASS: "password"
+      DB_NAME: "mercearia_app_db"
+    depends_on:
+      mercearia-app:
+        condition: service_started
+      selenium-hub:
+        condition: service_healthy
+      chrome:
+        condition: service_healthy  # CRÍTICO: Espera Chrome estar pronto!
+    volumes:
+      - ./GroceryEnv.py:/app/GroceryEnv.py
+      - ./GroceryEnvCurriculum.py:/app/GroceryEnvCurriculum.py
+      - ./train_agent.py:/app/train_agent.py
+      - ./continue_train.py:/app/continue_train.py
+      - ./SavingCallback.py:/app/SavingCallback.py
+      - ./requirements.txt:/app/requirements.txt
+      - ./rl_models:/app/rl_models
+      - ./evaluate_agent.py:/app/evaluate_agent.py
+      - ./results:/app/results
+    command: ["python", "evaluate_agent.py"]
+    restart: "no"
+    platform: linux/amd64
+
+volumes:
+  db_data:
